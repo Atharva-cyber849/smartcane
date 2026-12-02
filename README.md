@@ -14,13 +14,16 @@ smartcane/
 │   └── smart_cane/
 │       └── smart_cane.ino      # ESP32 Arduino firmware (sensor, buzzer, BLE)
 ├── app/
-│   ├── index.html              # Accessible, high-contrast PWA UI
-│   ├── styles.css              # WCAG AAA dark theme & large touch targets
-│   ├── core.js                 # Shared BLE constants, alert spam control & scan logic
-│   ├── app.js                  # Web Bluetooth, Web Speech API & Scan Mode
+│   ├── index.html              # PathMate-styled accessible PWA UI
+│   ├── styles.css              # PathMate light/dark high-contrast tokens
+│   ├── core.js                 # Shared BLE, speech spam control, scan & vision helpers
+│   ├── vision.js               # Mobile camera & TensorFlow.js object detector
+│   ├── app.js                  # Web Bluetooth, Web Speech API & UI controller
 │   ├── manifest.json           # PWA install manifest
 │   ├── sw.js                   # Offline service worker
 │   └── icons/                  # App icons (SVG + 192px/512px PNG)
+├── ml/
+│   └── train_kaggle_yolov8.py  # Train & export Kaggle 35-class dataset to TF.js
 ├── tests/
 │   └── core.test.js            # Automated Node.js unit tests for app/core.js
 ├── docs/
@@ -96,11 +99,13 @@ Then open the `http://localhost:3000` URL shown in your terminal using **Google 
 
 > **Testing on an Android phone over USB?** In Chrome Desktop, open `chrome://inspect/#devices`, enable USB debugging on your Android phone, and forward port `3000` to `localhost:3000` on your phone!
 
-### Option B: Deploy Free Over HTTPS (Recommended for Phone Use)
-1. Push this repository to GitHub.
-2. Go to **Repository Settings → Pages**.
-3. Set Source to **Deploy from a branch**, select your branch, and serve from the `/app` folder (or deploy `/app` to Netlify / Cloudflare Pages / Vercel).
-4. Open the `https://...` URL in **Chrome on Android**, tap the browser menu → **Install app** (or **Add to Home screen**) to install it as a standalone PWA.
+### Option B: Deploy Free Over HTTPS on GitHub Pages (Recommended for Phone Use)
+This repository includes a GitHub Actions workflow (`.github/workflows/deploy-pages.yml`) that deploys the `app/` folder automatically on every push to `main`:
+
+1. Push this repository to GitHub (`main` branch).
+2. On GitHub, open **Repository Settings → Pages**.
+3. Under **Build and deployment → Source**, select **GitHub Actions**.
+4. Open your live URL (`https://niharikamaurya06.github.io/smartcane/`) in **Chrome on Android**, then tap the browser menu → **Install app** (or **Add to Home screen**) to install it as a standalone PWA.
 
 ---
 
@@ -116,10 +121,25 @@ Then open the `http://localhost:3000` URL shown in your terminal using **Google 
 ## Step 4: Pairing & Using the App
 
 1. Power on the ESP32.
-2. In Chrome, tap **Connect SmartCane**.
+2. In Chrome, tap **Connect cane**.
 3. Select **SmartCane** from the Bluetooth popup and tap **Pair**.
 4. You should hear *"SmartCane connected"* and see live distances updating ~6–7 times per second.
-5. Use **Scan Path (Left / Right)** when you want directional clearance comparison by sweeping left then right.
+5. Open the **Scan** tab when you want directional clearance comparison by sweeping left then right.
+6. Open the **Camera** tab and tap **Start camera** to run live mobile object detection (fuses detected object + left/center/right position + ultrasonic distance when connected).
+
+---
+
+## Step 5: Using the Kaggle Dataset (`samuelayman/object-detection`)
+
+A Kaggle dataset contains labeled training images, not a pre-trained browser model. So the app works out-of-the-box with **TensorFlow.js COCO-SSD (80 everyday classes)**, and automatically upgrades to your **custom 35-class assistive model** once trained and exported:
+
+1. Run [ml/train_kaggle_yolov8.py](ml/train_kaggle_yolov8.py) in Google Colab (T4 GPU), Kaggle Notebooks, or local Python:
+   ```bash
+   pip install ultralytics kagglehub pyyaml tensorflowjs
+   python ml/train_kaggle_yolov8.py
+   ```
+2. The script downloads `samuelayman/object-detection`, trains `yolov8n.pt`, and exports TensorFlow.js files (`model.json`, `group1-shard*.bin`, and `labels.json`) into `app/models/custom/`.
+3. Refresh the PWA — `app/vision.js` detects `app/models/custom/model.json` automatically and switches to your 35-class Kaggle detector.
 
 ---
 

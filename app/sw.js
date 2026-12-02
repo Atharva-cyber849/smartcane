@@ -1,9 +1,10 @@
-const CACHE_NAME = 'smartcane-pwa-v2';
+const CACHE_NAME = 'smartcane-pwa-v5';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './core.js',
+  './vision.js',
   './app.js',
   './manifest.json',
   './icons/icon.svg',

@@ -265,6 +265,194 @@
     };
   }
 
+  // --------------------------------------------------------------------------
+  // Mobile Camera Vision Helpers (YOLOv8 TF.js + COCO-SSD + Speech Fusion)
+  // --------------------------------------------------------------------------
+  function cleanLabelName(rawLabel) {
+    if (!rawLabel || typeof rawLabel !== 'string') return 'Obstacle';
+    const spaced = rawLabel.replace(/[_-]+/g, ' ').trim();
+    if (!spaced) return 'Obstacle';
+    return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+  }
+
+  function getHorizontalZone(centerNormX) {
+    if (centerNormX < 0.35) return 'on your left';
+    if (centerNormX > 0.65) return 'on your right';
+    return 'in front';
+  }
+
+  function computeIoU(boxA, boxB) {
+    const x1 = Math.max(boxA[0], boxB[0]);
+    const y1 = Math.max(boxA[1], boxB[1]);
+    const x2 = Math.min(boxA[2], boxB[2]);
+    const y2 = Math.min(boxA[3], boxB[3]);
+
+    const interW = Math.max(0, x2 - x1);
+    const interH = Math.max(0, y2 - y1);
+    const interArea = interW * interH;
+    if (interArea <= 0) return 0;
+
+    const areaA = Math.max(0, boxA[2] - boxA[0]) * Math.max(0, boxA[3] - boxA[1]);
+    const areaB = Math.max(0, boxB[2] - boxB[0]) * Math.max(0, boxB[3] - boxB[1]);
+    const unionArea = areaA + areaB - interArea;
+    return unionArea > 0 ? interArea / unionArea : 0;
+  }
+
+  function nonMaxSuppression(candidates, iouThreshold = 0.45, maxDetections = 10) {
+    const sorted = candidates.slice().sort((a, b) => b.score - a.score);
+    const kept = [];
+
+    for (const cand of sorted) {
+      let suppressed = false;
+      for (const prev of kept) {
+        if (prev.classId === cand.classId && computeIoU(prev.bbox, cand.bbox) > iouThreshold) {
+          suppressed = true;
+          break;
+        }
+      }
+      if (!suppressed) {
+        kept.push(cand);
+        if (kept.length >= maxDetections) break;
+      }
+    }
+    return kept;
+  }
+
+  /**
+   * Decodes YOLOv8 TF.js output tensor of shape [1, 4 + numClasses, numAnchors]
+   * flattened row-major into `flatData`, returning normalized [0..1] detections.
+   */
+  function decodeYoloV8Output(flatData, numClasses, numAnchors, labels, options = {}) {
+    const confThreshold = typeof options.confThreshold === 'number' ? options.confThreshold : 0.35;
+    const iouThreshold = typeof options.iouThreshold === 'number' ? options.iouThreshold : 0.45;
+    const inputSize = typeof options.inputSize === 'number' ? options.inputSize : 640;
+    const maxDetections = typeof options.maxDetections === 'number' ? options.maxDetections : 8;
+
+    const candidates = [];
+    for (let a = 0; a < numAnchors; a++) {
+      let bestScore = 0;
+      let bestClassId = -1;
+      for (let c = 0; c < numClasses; c++) {
+        const score = flatData[(4 + c) * numAnchors + a];
+        if (score > bestScore) {
+          bestScore = score;
+          bestClassId = c;
+        }
+      }
+
+      if (bestScore < confThreshold || bestClassId < 0) continue;
+
+      let xc = flatData[0 * numAnchors + a];
+      let yc = flatData[1 * numAnchors + a];
+      let w = flatData[2 * numAnchors + a];
+      let h = flatData[3 * numAnchors + a];
+
+      // Handle pixel-scaled outputs (0..640) as well as normalized (0..1)
+      if (xc > 1.5 || yc > 1.5 || w > 1.5 || h > 1.5) {
+        xc /= inputSize;
+        yc /= inputSize;
+        w /= inputSize;
+        h /= inputSize;
+      }
+
+      const x1 = Math.max(0, Math.min(1, xc - w / 2));
+      const y1 = Math.max(0, Math.min(1, yc - h / 2));
+      const x2 = Math.max(0, Math.min(1, xc + w / 2));
+      const y2 = Math.max(0, Math.min(1, yc + h / 2));
+
+      const rawLabel = Array.isArray(labels) && labels[bestClassId]
+        ? labels[bestClassId]
+        : `Class ${bestClassId}`;
+
+      candidates.push({
+        classId: bestClassId,
+        label: cleanLabelName(rawLabel),
+        score: bestScore,
+        bbox: [x1, y1, x2, y2]
+      });
+    }
+
+    return nonMaxSuppression(candidates, iouThreshold, maxDetections);
+  }
+
+  /**
+   * Converts RGBA Uint8ClampedArray (H*W*4) into NCHW Float32Array (3*H*W) normalized [0..1]
+   * for YOLOv8 ONNX Runtime Web inference.
+   */
+  function rgbaToNchwFloat32(rgbaData, width, height) {
+    const planeSize = width * height;
+    const out = new Float32Array(3 * planeSize);
+    for (let i = 0; i < planeSize; i++) {
+      const base = i * 4;
+      out[i] = rgbaData[base] / 255.0;
+      out[planeSize + i] = rgbaData[base + 1] / 255.0;
+      out[2 * planeSize + i] = rgbaData[base + 2] / 255.0;
+    }
+    return out;
+  }
+
+  function formatDetectionPhrase(detection, latestDistanceCm, units = 'feet', thresholdCm = DEFAULT_ALERT_THRESHOLD_CM) {
+    if (!detection) return null;
+    const name = cleanLabelName(detection.label);
+    const centerX = (detection.bbox[0] + detection.bbox[2]) / 2;
+    const direction = getHorizontalZone(centerX);
+
+    if (
+      direction === 'in front' &&
+      typeof latestDistanceCm === 'number' &&
+      latestDistanceCm >= 0 &&
+      latestDistanceCm <= thresholdCm
+    ) {
+      const distWords = units === 'cm'
+        ? `${latestDistanceCm} centimeters`
+        : formatFeetForSpeech(latestDistanceCm);
+      return `${name} ${distWords} in front`;
+    }
+
+    return `${name} ${direction}`;
+  }
+
+  function createVisionSpeechState() {
+    return {
+      lastLabel: '',
+      lastDirection: '',
+      lastSpokenAtMs: 0
+    };
+  }
+
+  function decideVisionSpeech(visionState, detections, context, nowMs) {
+    if (!context.voiceEnabled || !Array.isArray(detections) || detections.length === 0) {
+      return { speak: false, phrase: null };
+    }
+
+    // Never override urgent ultrasonic <50 cm danger warnings
+    const ultrasonicZone = classifyDistance(context.latestDistanceCm, context.thresholdCm);
+    if (ultrasonicZone === 'danger') {
+      return { speak: false, phrase: null };
+    }
+
+    // Pick highest-priority detection (largest confidence * area bias toward center)
+    const top = detections[0];
+    const centerX = (top.bbox[0] + top.bbox[2]) / 2;
+    const direction = getHorizontalZone(centerX);
+    const elapsed = nowMs - visionState.lastSpokenAtMs;
+
+    const sameCue = top.label === visionState.lastLabel && direction === visionState.lastDirection;
+    if (sameCue && elapsed < 4500) {
+      return { speak: false, phrase: null };
+    }
+    if (!sameCue && elapsed < 1600) {
+      return { speak: false, phrase: null };
+    }
+
+    const phrase = formatDetectionPhrase(top, context.latestDistanceCm, context.units, context.thresholdCm);
+    visionState.lastLabel = top.label;
+    visionState.lastDirection = direction;
+    visionState.lastSpokenAtMs = nowMs;
+
+    return { speak: true, phrase };
+  }
+
   return {
     BLE_DEVICE_NAME,
     SERVICE_UUID,
@@ -287,6 +475,15 @@
     createSpeechState,
     decideSpeechAlert,
     averageClearance,
-    evaluateScan
+    evaluateScan,
+    cleanLabelName,
+    getHorizontalZone,
+    computeIoU,
+    nonMaxSuppression,
+    decodeYoloV8Output,
+    rgbaToNchwFloat32,
+    formatDetectionPhrase,
+    createVisionSpeechState,
+    decideVisionSpeech
   };
 }));

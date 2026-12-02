@@ -132,3 +132,103 @@ test('Scan Mode compares left vs right honestly', () => {
   const empty = Core.evaluateScan([], [100]);
   assert.equal(empty.recommendation, 'error');
 });
+
+test('YOLOv8 TF.js decoder & NMS extract and deduplicate boxes accurately', () => {
+  // 2 classes (['stairs', 'path_hole']), 3 anchors -> shape [1, 6, 3] flattened
+  const numClasses = 2;
+  const numAnchors = 3;
+  const flat = new Float32Array(6 * 3);
+
+  // Anchor 0: stairs at center (320, 320), size (160, 160), conf 0.85
+  flat[0 * 3 + 0] = 320;
+  flat[1 * 3 + 0] = 320;
+  flat[2 * 3 + 0] = 160;
+  flat[3 * 3 + 0] = 160;
+  flat[4 * 3 + 0] = 0.85;
+  flat[5 * 3 + 0] = 0.05;
+
+  // Anchor 1: duplicate overlapping stairs box with lower conf 0.60 (should be suppressed by NMS)
+  flat[0 * 3 + 1] = 325;
+  flat[1 * 3 + 1] = 318;
+  flat[2 * 3 + 1] = 155;
+  flat[3 * 3 + 1] = 160;
+  flat[4 * 3 + 1] = 0.60;
+  flat[5 * 3 + 1] = 0.02;
+
+  // Anchor 2: path_hole on the left (100, 400), size (80, 60), conf 0.72
+  flat[0 * 3 + 2] = 100;
+  flat[1 * 3 + 2] = 400;
+  flat[2 * 3 + 2] = 80;
+  flat[3 * 3 + 2] = 60;
+  flat[4 * 3 + 2] = 0.05;
+  flat[5 * 3 + 2] = 0.72;
+
+  const dets = Core.decodeYoloV8Output(flat, numClasses, numAnchors, ['stairs', 'path_hole'], {
+    confThreshold: 0.4,
+    inputSize: 640
+  });
+
+  assert.equal(dets.length, 2);
+  assert.equal(dets[0].label, 'Stairs');
+  assert.ok(Math.abs(dets[0].bbox[0] - 0.375) < 1e-4);
+  assert.equal(dets[1].label, 'Path hole');
+  assert.equal(Core.getHorizontalZone((dets[1].bbox[0] + dets[1].bbox[2]) / 2), 'on your left');
+});
+
+test('Vision speech fusion combines ultrasonic distance and respects spam control & danger priority', () => {
+  const vState = Core.createVisionSpeechState();
+  const centerDet = [{ label: 'Chair', score: 0.88, bbox: [0.4, 0.3, 0.6, 0.8] }];
+
+  // 1. Center object + ultrasonic at 122 cm (~4 ft) -> combined phrase
+  let res = Core.decideVisionSpeech(vState, centerDet, {
+    voiceEnabled: true,
+    latestDistanceCm: 122,
+    units: 'feet',
+    thresholdCm: 150
+  }, 5000);
+  assert.equal(res.speak, true);
+  assert.equal(res.phrase, 'Chair 4 feet in front');
+
+  // 2. Same object & zone within 4.5s -> suppressed
+  res = Core.decideVisionSpeech(vState, centerDet, {
+    voiceEnabled: true,
+    latestDistanceCm: 120,
+    units: 'feet',
+    thresholdCm: 150
+  }, 7000);
+  assert.equal(res.speak, false);
+
+  // 3. Urgent ultrasonic danger (<50 cm) -> camera speech yields to ultrasonic danger alert
+  const leftDet = [{ label: 'Person', score: 0.92, bbox: [0.05, 0.2, 0.25, 0.9] }];
+  res = Core.decideVisionSpeech(vState, leftDet, {
+    voiceEnabled: true,
+    latestDistanceCm: 35,
+    units: 'feet',
+    thresholdCm: 150
+  }, 12000);
+  assert.equal(res.speak, false);
+
+  // 4. Safe ultrasonic range + left object -> speaks direction
+  res = Core.decideVisionSpeech(vState, leftDet, {
+    voiceEnabled: true,
+    latestDistanceCm: -1,
+    units: 'feet',
+    thresholdCm: 150
+  }, 12500);
+  assert.equal(res.speak, true);
+  assert.equal(res.phrase, 'Person on your left');
+});
+
+test('rgbaToNchwFloat32 converts RGBA pixels into normalized NCHW planes for ONNX', () => {
+  // 2x1 image: pixel 0 = (255, 0, 128, 255), pixel 1 = (0, 255, 64, 255)
+  const rgba = new Uint8ClampedArray([255, 0, 128, 255, 0, 255, 64, 255]);
+  const nchw = Core.rgbaToNchwFloat32(rgba, 2, 1);
+  assert.equal(nchw.length, 6);
+  // R plane: [1.0, 0.0], G plane: [0.0, 1.0], B plane: [128/255, 64/255]
+  assert.ok(Math.abs(nchw[0] - 1.0) < 1e-5);
+  assert.ok(Math.abs(nchw[1] - 0.0) < 1e-5);
+  assert.ok(Math.abs(nchw[2] - 0.0) < 1e-5);
+  assert.ok(Math.abs(nchw[3] - 1.0) < 1e-5);
+  assert.ok(Math.abs(nchw[4] - 128 / 255) < 1e-4);
+  assert.ok(Math.abs(nchw[5] - 64 / 255) < 1e-4);
+});
