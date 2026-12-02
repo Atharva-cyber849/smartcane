@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b0f17">
+  <meta name="description" content="SmartCane companion web app for visually impaired users — live BLE obstacle alerts, voice guidance, and scan mode.">
+  <title>SmartCane Companion</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main controls</a>
+
+  <header class="app-header">
+    <div class="header-brand">
+      <img src="icons/icon.svg" alt="" class="brand-icon" width="40" height="40">
+      <div>
+        <h1>SmartCane</h1>
+        <p class="subtitle">Audio &amp; Proximity Assistant</p>
+      </div>
+    </div>
+    <div id="connection-pill" class="status-pill status-disconnected" role="status" aria-live="polite">
+      Disconnected
+    </div>
+  </header>
+
+  <main id="main-content" class="container">
+    <!-- Bluetooth compatibility / error alert -->
+    <div id="alert-banner" class="alert-banner hidden" role="alert">
+      <strong id="alert-title">Notice</strong>
+      <p id="alert-message"></p>
+    </div>
+
+    <!-- Connection Controls -->
+    <section class="card" aria-labelledby="connect-heading">
+      <h2 id="connect-heading" class="sr-only">Cane Connection</h2>
+      <div class="button-row">
+        <button id="connect-btn" type="button" class="btn btn-primary btn-xl" aria-label="Connect to SmartCane via Bluetooth">
+          Connect SmartCane
+        </button>
+        <button id="cancel-reconnect-btn" type="button" class="btn btn-secondary hidden" aria-label="Stop automatic reconnect attempts">
+          Stop Auto-Reconnect
+        </button>
+      </div>
+      <p id="connection-detail" class="helper-text" aria-live="polite">
+        Power on your SmartCane, then tap Connect SmartCane. Local cane buzzer works even without the phone.
+      </p>
+    </section>
+
+    <!-- Live Distance & Proximity Bar -->
+    <section id="distance-card" class="card distance-card zone-clear" aria-labelledby="distance-heading">
+      <div class="distance-top">
+        <h2 id="distance-heading" class="section-label">Obstacle Distance</h2>
+        <span id="zone-badge" class="zone-badge">CLEAR</span>
+      </div>
+
+      <div class="distance-readout" aria-live="polite" aria-atomic="true">
+        <div id="primary-distance" class="primary-distance">--</div>
+        <div id="secondary-distance" class="secondary-distance">Waiting for cane connection</div>
+      </div>
+
+      <div class="proximity-wrapper">
+        <div class="proximity-labels">
+          <span>Close (Stop)</span>
+          <span>Far (Clear)</span>
+        </div>
+        <div
+          id="proximity-bar-track"
+          class="proximity-track"
+          role="progressbar"
+          aria-label="Obstacle closeness"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+          aria-valuetext="No obstacle detected"
+        >
+          <div id="proximity-bar-fill" class="proximity-fill" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <p class="spoken-preview">
+        <span class="spoken-label">Last spoken alert:</span>
+        <span id="last-spoken-text" aria-live="off">None yet</span>
+      </p>
+    </section>
+
+    <!-- Honest Direction Guidance: Scan Mode -->
+    <section class="card" aria-labelledby="scan-heading">
+      <h2 id="scan-heading">Direction Scan Mode</h2>
+      <p class="helper-text">
+        One sensor only sees straight ahead. Tap Scan Path and sweep your cane left, then right, to check which side has more room.
+      </p>
+      <div class="button-row">
+        <button id="scan-btn" type="button" class="btn btn-accent btn-lg" aria-label="Start Left and Right Scan Mode">
+          Scan Path (Left / Right)
+        </button>
+        <button id="scan-cancel-btn" type="button" class="btn btn-secondary hidden" aria-label="Cancel current scan">
+          Cancel Scan
+        </button>
+      </div>
+      <div id="scan-status" class="scan-status" role="status" aria-live="polite">
+        Scan idle. Connect your SmartCane to scan.
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section class="card" aria-labelledby="settings-heading">
+      <h2 id="settings-heading">Settings</h2>
+
+      <div class="setting-row">
+        <div>
+          <label for="voice-toggle" class="setting-title">Voice Alerts</label>
+          <p class="helper-text">Speak obstacle warnings using phone audio</p>
+        </div>
+        <label class="switch">
+          <input id="voice-toggle" type="checkbox" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <label for="buzzer-toggle" class="setting-title">Cane Buzzer</label>
+          <p class="helper-text">Syncs to SmartCane hardware when connected</p>
+        </div>
+        <label class="switch">
+          <input id="buzzer-toggle" type="checkbox" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="control-group">
+        <span class="control-label">Distance Units</span>
+        <div class="unit-toggle" role="group" aria-label="Distance units">
+          <button id="unit-feet-btn" type="button" class="btn btn-unit active" aria-pressed="true">Feet</button>
+          <button id="unit-cm-btn" type="button" class="btn btn-unit" aria-pressed="false">Centimeters</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label for="threshold-slider" class="control-label">
+          Alert Threshold: <strong id="threshold-label">150 cm (4.9 ft)</strong>
+        </label>
+        <input
+          id="threshold-slider"
+          type="range"
+          min="50"
+          max="300"
+          step="10"
+          value="150"
+          class="range-input"
+          aria-label="Obstacle alert threshold in centimeters"
+        >
+      </div>
+
+      <div class="control-group">
+        <label for="rate-slider" class="control-label">
+          Speech Speed: <strong id="rate-label">1.0x</strong>
+        </label>
+        <input
+          id="rate-slider"
+          type="range"
+          min="0.7"
+          max="1.5"
+          step="0.1"
+          value="1.0"
+          class="range-input"
+          aria-label="Speech speed multiplier"
+        >
+      </div>
+
+      <button id="test-voice-btn" type="button" class="btn btn-secondary">
+        Test Voice Output
+      </button>
+    </section>
+
+    <footer class="safety-footer">
+      <p>
+        <strong>Safety Note:</strong> Ultrasonic sensors have a limited range (~2–400 cm) and may miss drop-offs, stairs, thin wires, angled walls, or soft fabrics. SmartCane supplements and does <strong>not</strong> replace a traditional white cane.
+      </p>
+    </footer>
+  </main>
+
+  <script src="core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

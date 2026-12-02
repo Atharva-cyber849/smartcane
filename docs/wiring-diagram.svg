@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 460" width="880" height="460" role="img" aria-label="SmartCane ESP32 Wiring Diagram with HC-SR04 Voltage Divider and Active Buzzer">
+  <rect width="880" height="460" fill="#0f172a" rx="12"/>
+  <text x="440" y="34" fill="#f8fafc" font-family="system-ui, sans-serif" font-size="20" font-weight="700" text-anchor="middle">
+    SmartCane Breadboard Wiring Diagram (ESP32 + HC-SR04 + Buzzer)
+  </text>
+
+  <!-- ESP32 Box -->
+  <rect x="40" y="70" width="230" height="330" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5"/>
+  <text x="155" y="102" fill="#38bdf8" font-family="system-ui, sans-serif" font-size="18" font-weight="700" text-anchor="middle">ESP32 DevKit</text>
+
+  <!-- ESP32 Pins -->
+  <g font-family="monospace" font-size="14" font-weight="700">
+    <rect x="200" y="125" width="70" height="28" rx="4" fill="#7f1d1d"/>
+    <text x="235" y="144" fill="#fecaca" text-anchor="middle">5V/VIN</text>
+
+    <rect x="200" y="175" width="70" height="28" rx="4" fill="#064e3b"/>
+    <text x="235" y="194" fill="#a7f3d0" text-anchor="middle">GPIO 25</text>
+
+    <rect x="200" y="235" width="70" height="28" rx="4" fill="#78350f"/>
+    <text x="235" y="254" fill="#fde68a" text-anchor="middle">GPIO 26</text>
+
+    <rect x="200" y="300" width="70" height="28" rx="4" fill="#4c1d95"/>
+    <text x="235" y="319" fill="#ddd6fe" text-anchor="middle">GPIO 27</text>
+
+    <rect x="200" y="355" width="70" height="28" rx="4" fill="#334155"/>
+    <text x="235" y="374" fill="#e2e8f0" text-anchor="middle">GND</text>
+  </g>
+
+  <!-- HC-SR04 Box -->
+  <rect x="590" y="70" width="250" height="190" rx="12" fill="#1e293b" stroke="#ffd400" stroke-width="2.5"/>
+  <text x="715" y="102" fill="#ffd400" font-family="system-ui, sans-serif" font-size="18" font-weight="700" text-anchor="middle">HC-SR04 Ultrasonic (5V)</text>
+
+  <g font-family="monospace" font-size="14" font-weight="700">
+    <rect x="590" y="125" width="66" height="28" rx="4" fill="#7f1d1d"/>
+    <text x="623" y="144" fill="#fecaca" text-anchor="middle">VCC</text>
+
+    <rect x="590" y="162" width="66" height="28" rx="4" fill="#064e3b"/>
+    <text x="623" y="181" fill="#a7f3d0" text-anchor="middle">TRIG</text>
+
+    <rect x="590" y="199" width="66" height="28" rx="4" fill="#78350f"/>
+    <text x="623" y="218" fill="#fde68a" text-anchor="middle">ECHO</text>
+
+    <rect x="590" y="236" width="66" height="22" rx="4" fill="#334155"/>
+    <text x="623" y="252" fill="#e2e8f0" text-anchor="middle">GND</text>
+  </g>
+
+  <!-- Active Buzzer Box -->
+  <rect x="590" y="290" width="250" height="110" rx="12" fill="#1e293b" stroke="#c084fc" stroke-width="2.5"/>
+  <text x="715" y="320" fill="#c084fc" font-family="system-ui, sans-serif" font-size="18" font-weight="700" text-anchor="middle">Active Buzzer (3.3V)</text>
+  <g font-family="monospace" font-size="14" font-weight="700">
+    <rect x="590" y="330" width="66" height="26" rx="4" fill="#4c1d95"/>
+    <text x="623" y="348" fill="#ddd6fe" text-anchor="middle">+ (IN)</text>
+
+    <rect x="590" y="364" width="66" height="26" rx="4" fill="#334155"/>
+    <text x="623" y="382" fill="#e2e8f0" text-anchor="middle">- (GND)</text>
+  </g>
+
+  <!-- Wires -->
+  <!-- 5V wire -->
+  <line x1="270" y1="139" x2="590" y2="139" stroke="#ef4444" stroke-width="3"/>
+  <text x="430" y="131" fill="#fca5a5" font-family="system-ui, sans-serif" font-size="12" text-anchor="middle">5V Power</text>
+
+  <!-- TRIG wire -->
+  <polyline points="270,189 430,189 430,176 590,176" fill="none" stroke="#34d399" stroke-width="3"/>
+  <text x="355" y="182" fill="#6ee7b7" font-family="system-ui, sans-serif" font-size="12" text-anchor="middle">TRIG (3.3V OK)</text>
+
+  <!-- ECHO Voltage Divider -->
+  <!-- ECHO -> R1 (1k) -> Node -> GPIO 26 -->
+  <line x1="590" y1="213" x2="495" y2="213" stroke="#fbbf24" stroke-width="3"/>
+  <rect x="415" y="200" width="80" height="26" rx="5" fill="#78350f" stroke="#fbbf24" stroke-width="2"/>
+  <text x="455" y="218" fill="#fef3c7" font-family="monospace" font-size="13" font-weight="700" text-anchor="middle">R1 = 1kΩ</text>
+  <polyline points="415,213 360,213 360,249 270,249" fill="none" stroke="#fbbf24" stroke-width="3"/>
+  <circle cx="360" cy="249" r="5" fill="#fbbf24"/>
+  <text x="315" y="242" fill="#fde68a" font-family="system-ui, sans-serif" font-size="12" text-anchor="middle">3.33V safe</text>
+
+  <!-- R2 (2k) from junction to GND bus -->
+  <line x1="360" y1="249" x2="360" y2="270" stroke="#fbbf24" stroke-width="3"/>
+  <rect x="320" y="270" width="80" height="26" rx="5" fill="#334155" stroke="#94a3b8" stroke-width="2"/>
+  <text x="360" y="288" fill="#f8fafc" font-family="monospace" font-size="13" font-weight="700" text-anchor="middle">R2 = 2kΩ</text>
+  <line x1="360" y1="296" x2="360" y2="369" stroke="#94a3b8" stroke-width="3"/>
+  <circle cx="360" cy="369" r="5" fill="#94a3b8"/>
+
+  <!-- Buzzer + wire -->
+  <polyline points="270,314 510,314 510,343 590,343" fill="none" stroke="#c084fc" stroke-width="3"/>
+
+  <!-- Common GND bus -->
+  <line x1="270" y1="369" x2="555" y2="369" stroke="#94a3b8" stroke-width="3.5"/>
+  <polyline points="555,369 555,247 590,247" fill="none" stroke="#94a3b8" stroke-width="3"/>
+  <polyline points="555,369 555,377 590,377" fill="none" stroke="#94a3b8" stroke-width="3"/>
+  <circle cx="555" cy="369" r="5" fill="#94a3b8"/>
+  <text x="455" y="388" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="12" text-anchor="middle">Common Ground (GND)</text>
+
+  <!-- Footer Note -->
+  <text x="440" y="438" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="13" text-anchor="middle">
+    Note: If using a 3.3V ultrasonic sensor (HC-SR04P / RCWL-1601), power VCC from 3V3 and omit R1 &amp; R2.
+  </text>
+</svg>
