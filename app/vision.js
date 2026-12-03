@@ -289,6 +289,7 @@
         const numClasses = numFeatures - 4;
         const detections = Core.decodeYoloV8Output(out.data, numClasses, numAnchors, this.customLabels, {
           confThreshold: this.confThreshold,
+          hazardThreshold: Core.hazardThresholdFor(this.confThreshold),
           inputSize: size
         });
         return this.mapToCameraFrame(detections, letterbox);
@@ -316,6 +317,7 @@
         const numClasses = numFeatures - 4;
         const detections = Core.decodeYoloV8Output(flat, numClasses, numAnchors, this.customLabels, {
           confThreshold: this.confThreshold,
+          hazardThreshold: Core.hazardThresholdFor(this.confThreshold),
           inputSize: size
         });
         return this.mapToCameraFrame(detections, letterbox);

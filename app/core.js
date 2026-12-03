@@ -275,6 +275,22 @@
     return spaced.charAt(0).toUpperCase() + spaced.slice(1);
   }
 
+  // Walking hazards are flagged at a lower confidence than other objects: a
+  // false "stairs" warning costs a second, a missed one can cause a fall.
+  // At the default 45% slider setting hazards are reported from 30%.
+  const HAZARD_LABELS = ['stairs', 'path holes', 'barriers'];
+  const HAZARD_THRESHOLD_OFFSET = 0.15;
+  const MIN_HAZARD_THRESHOLD = 0.2;
+
+  function isHazardLabel(rawLabel) {
+    if (!rawLabel || typeof rawLabel !== 'string') return false;
+    return HAZARD_LABELS.includes(rawLabel.replace(/[_-]+/g, ' ').trim().toLowerCase());
+  }
+
+  function hazardThresholdFor(confThreshold) {
+    return Math.max(MIN_HAZARD_THRESHOLD, confThreshold - HAZARD_THRESHOLD_OFFSET);
+  }
+
   function getHorizontalZone(centerNormX) {
     if (centerNormX < 0.35) return 'on your left';
     if (centerNormX > 0.65) return 'on your right';
@@ -299,7 +315,11 @@
   }
 
   function nonMaxSuppression(candidates, iouThreshold = 0.45, maxDetections = 10) {
-    const sorted = candidates.slice().sort((a, b) => b.score - a.score);
+    // Hazards first so they are kept, drawn as primary and spoken first even
+    // when an unrelated object (e.g. a person) scores higher.
+    const sorted = candidates.slice().sort(
+      (a, b) => (b.hazard ? 1 : 0) - (a.hazard ? 1 : 0) || b.score - a.score
+    );
     const kept = [];
 
     for (const cand of sorted) {
@@ -327,20 +347,31 @@
     const iouThreshold = typeof options.iouThreshold === 'number' ? options.iouThreshold : 0.45;
     const inputSize = typeof options.inputSize === 'number' ? options.inputSize : 640;
     const maxDetections = typeof options.maxDetections === 'number' ? options.maxDetections : 8;
+    const hazardThreshold = typeof options.hazardThreshold === 'number' ? options.hazardThreshold : confThreshold;
+
+    const rawLabelFor = (c) => (Array.isArray(labels) && labels[c] ? labels[c] : `Class ${c}`);
+    const hazardClass = [];
+    const classThreshold = [];
+    for (let c = 0; c < numClasses; c++) {
+      hazardClass[c] = isHazardLabel(rawLabelFor(c));
+      classThreshold[c] = hazardClass[c] ? hazardThreshold : confThreshold;
+    }
 
     const candidates = [];
     for (let a = 0; a < numAnchors; a++) {
+      // Best class among those clearing their own threshold, so a 0.35 stairs
+      // score is not hidden by a 0.40 (rejected) score for another class.
       let bestScore = 0;
       let bestClassId = -1;
       for (let c = 0; c < numClasses; c++) {
         const score = flatData[(4 + c) * numAnchors + a];
-        if (score > bestScore) {
+        if (score >= classThreshold[c] && score > bestScore) {
           bestScore = score;
           bestClassId = c;
         }
       }
 
-      if (bestScore < confThreshold || bestClassId < 0) continue;
+      if (bestClassId < 0) continue;
 
       let xc = flatData[0 * numAnchors + a];
       let yc = flatData[1 * numAnchors + a];
@@ -360,14 +391,13 @@
       const x2 = Math.max(0, Math.min(1, xc + w / 2));
       const y2 = Math.max(0, Math.min(1, yc + h / 2));
 
-      const rawLabel = Array.isArray(labels) && labels[bestClassId]
-        ? labels[bestClassId]
-        : `Class ${bestClassId}`;
+      const rawLabel = rawLabelFor(bestClassId);
 
       candidates.push({
         classId: bestClassId,
         label: cleanLabelName(rawLabel),
         score: bestScore,
+        hazard: hazardClass[bestClassId],
         bbox: [x1, y1, x2, y2]
       });
     }
@@ -512,6 +542,8 @@
     evaluateScan,
     cleanLabelName,
     getHorizontalZone,
+    isHazardLabel,
+    hazardThresholdFor,
     computeIoU,
     nonMaxSuppression,
     decodeYoloV8Output,
