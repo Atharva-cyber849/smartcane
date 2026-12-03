@@ -232,3 +232,31 @@ test('rgbaToNchwFloat32 converts RGBA pixels into normalized NCHW planes for ONN
   assert.ok(Math.abs(nchw[4] - 128 / 255) < 1e-4);
   assert.ok(Math.abs(nchw[5] - 64 / 255) < 1e-4);
 });
+
+test('computeLetterbox fits a 4:3 frame into 640x640 with even vertical padding', () => {
+  const lb = Core.computeLetterbox(640, 480, 640);
+  assert.equal(lb.scale, 1);
+  assert.equal(lb.newWidth, 640);
+  assert.equal(lb.newHeight, 480);
+  assert.equal(lb.padX, 0);
+  assert.equal(lb.padY, 80);
+
+  const portrait = Core.computeLetterbox(720, 1280, 640);
+  assert.equal(portrait.newWidth, 360);
+  assert.equal(portrait.newHeight, 640);
+  assert.equal(portrait.padX, 140);
+  assert.equal(portrait.padY, 0);
+});
+
+test('unletterboxBox maps model-input boxes back to the original frame', () => {
+  const lb = Core.computeLetterbox(640, 480, 640); // 80px bars top and bottom
+  // Box covering the whole picture area (inside the bars) maps to the full frame
+  assert.deepEqual(Core.unletterboxBox([0, 80 / 640, 1, 560 / 640], lb), [0, 0, 1, 1]);
+  // Box centered in the model input stays centered and keeps its true height
+  const [x1, y1, x2, y2] = Core.unletterboxBox([0.25, 0.25, 0.75, 0.75], lb);
+  assert.ok(Math.abs(x1 - 0.25) < 1e-9 && Math.abs(x2 - 0.75) < 1e-9);
+  assert.ok(Math.abs(y1 - (160 - 80) / 480) < 1e-9);
+  assert.ok(Math.abs(y2 - (480 - 80) / 480) < 1e-9);
+  // Boxes reaching into the padding are clamped to the frame
+  assert.deepEqual(Core.unletterboxBox([0, 0, 1, 1], lb), [0, 0, 1, 1]);
+});

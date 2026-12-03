@@ -84,7 +84,7 @@
       this.customLabels = [];
       this.yoloInputSize = 640;
 
-      // Offscreen canvas for resizing frames to YOLOv8 ONNX 640x640 input
+      // Offscreen canvas holding the letterboxed YOLOv8 input frame (640x640)
       this.prepCanvas = document.createElement('canvas');
       this.prepCtx = this.prepCanvas.getContext('2d', { willReadFrequently: true });
     }
@@ -120,8 +120,6 @@
               executionProviders: useWebGpu ? ['webgpu', 'wasm'] : ['wasm']
             });
             this.modelType = 'custom-onnx';
-            this.prepCanvas.width = this.yoloInputSize;
-            this.prepCanvas.height = this.yoloInputSize;
             this.onStatus(`Model ready: Custom Kaggle YOLOv8 ONNX, ${useWebGpu ? 'WebGPU' : 'WASM'} (${this.customLabels.length} classes)`);
             return;
           }
@@ -230,6 +228,28 @@
       this.onDetections([]);
     }
 
+    /**
+     * Draws the current video frame onto prepCanvas letterboxed to the model's
+     * square input (aspect ratio kept, gray 114 padding, as in YOLOv8 training).
+     * Returns the geometry needed to map boxes back to the camera frame.
+     */
+    drawLetterboxedFrame() {
+      const size = this.yoloInputSize;
+      if (this.prepCanvas.width !== size || this.prepCanvas.height !== size) {
+        this.prepCanvas.width = size;
+        this.prepCanvas.height = size;
+      }
+      const lb = Core.computeLetterbox(this.video.videoWidth, this.video.videoHeight, size);
+      this.prepCtx.fillStyle = 'rgb(114, 114, 114)';
+      this.prepCtx.fillRect(0, 0, size, size);
+      this.prepCtx.drawImage(this.video, lb.padX, lb.padY, lb.newWidth, lb.newHeight);
+      return lb;
+    }
+
+    mapToCameraFrame(detections, letterbox) {
+      return detections.map((det) => ({ ...det, bbox: Core.unletterboxBox(det.bbox, letterbox) }));
+    }
+
     async detectFrame() {
       if (!this.model || this.video.readyState < 2) return [];
       this.syncCanvasSize();
@@ -256,7 +276,7 @@
 
       if (this.modelType === 'custom-onnx') {
         const size = this.yoloInputSize;
-        this.prepCtx.drawImage(this.video, 0, 0, size, size);
+        const letterbox = this.drawLetterboxedFrame();
         const imgData = this.prepCtx.getImageData(0, 0, size, size).data;
         const nchw = Core.rgbaToNchwFloat32(imgData, size, size);
         const inputName = this.model.inputNames[0];
@@ -267,18 +287,20 @@
         const numFeatures = out.dims[1];
         const numAnchors = out.dims[2];
         const numClasses = numFeatures - 4;
-        return Core.decodeYoloV8Output(out.data, numClasses, numAnchors, this.customLabels, {
+        const detections = Core.decodeYoloV8Output(out.data, numClasses, numAnchors, this.customLabels, {
           confThreshold: this.confThreshold,
           inputSize: size
         });
+        return this.mapToCameraFrame(detections, letterbox);
       }
 
       // Custom YOLOv8 TF.js graph model path
       const tf = root.tf;
       const size = this.yoloInputSize;
+      const letterbox = this.drawLetterboxedFrame();
       const inputTensor = tf.tidy(() =>
-        tf.browser.fromPixels(this.video)
-          .resizeBilinear([size, size])
+        tf.browser.fromPixels(this.prepCanvas)
+          .toFloat()
           .div(255.0)
           .expandDims(0)
       );
@@ -292,10 +314,11 @@
         const numFeatures = shape[1];
         const numAnchors = shape[2];
         const numClasses = numFeatures - 4;
-        return Core.decodeYoloV8Output(flat, numClasses, numAnchors, this.customLabels, {
+        const detections = Core.decodeYoloV8Output(flat, numClasses, numAnchors, this.customLabels, {
           confThreshold: this.confThreshold,
           inputSize: size
         });
+        return this.mapToCameraFrame(detections, letterbox);
       } finally {
         inputTensor.dispose();
         if (outputTensor) outputTensor.dispose();

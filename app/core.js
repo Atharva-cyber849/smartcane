@@ -376,6 +376,40 @@
   }
 
   /**
+   * Letterbox geometry matching Ultralytics training: scale the frame to fit
+   * inside size x size keeping its aspect ratio, then pad the rest evenly
+   * (gray 114). Stretching a 4:3 camera frame to a square instead distorts
+   * object shapes the model never saw during training.
+   */
+  function computeLetterbox(srcWidth, srcHeight, size) {
+    const w = Math.max(1, srcWidth);
+    const h = Math.max(1, srcHeight);
+    const scale = Math.min(size / w, size / h);
+    const newWidth = Math.round(w * scale);
+    const newHeight = Math.round(h * scale);
+    return {
+      size,
+      scale,
+      newWidth,
+      newHeight,
+      padX: Math.floor((size - newWidth) / 2),
+      padY: Math.floor((size - newHeight) / 2)
+    };
+  }
+
+  /**
+   * Maps a bbox normalized to the letterboxed model input back to a bbox
+   * normalized to the original camera frame, clamped to [0, 1].
+   */
+  function unletterboxBox(bbox, letterbox) {
+    const { size, newWidth, newHeight, padX, padY } = letterbox;
+    const clamp = (v) => Math.max(0, Math.min(1, v));
+    const mapX = (v) => clamp((v * size - padX) / newWidth);
+    const mapY = (v) => clamp((v * size - padY) / newHeight);
+    return [mapX(bbox[0]), mapY(bbox[1]), mapX(bbox[2]), mapY(bbox[3])];
+  }
+
+  /**
    * Converts RGBA Uint8ClampedArray (H*W*4) into NCHW Float32Array (3*H*W) normalized [0..1]
    * for YOLOv8 ONNX Runtime Web inference.
    */
@@ -481,6 +515,8 @@
     computeIoU,
     nonMaxSuppression,
     decodeYoloV8Output,
+    computeLetterbox,
+    unletterboxBox,
     rgbaToNchwFloat32,
     formatDetectionPhrase,
     createVisionSpeechState,
