@@ -23,7 +23,8 @@ smartcane/
 │   ├── sw.js                   # Offline service worker
 │   └── icons/                  # App icons (SVG + 192px/512px PNG)
 ├── ml/
-│   └── train_kaggle_yolov8.py  # Train & export Kaggle 35-class dataset to TF.js
+│   ├── smartcane_yolov8_kaggle.ipynb # Kaggle notebook: train, export & check best.onnx
+│   └── train_kaggle_yolov8.py  # Same pipeline as a plain script (exports ONNX)
 ├── tests/
 │   └── core.test.js            # Automated Node.js unit tests for app/core.js
 ├── docs/
@@ -133,7 +134,7 @@ This repository includes a GitHub Actions workflow (`.github/workflows/deploy-pa
 
 A Kaggle dataset contains labeled training images, not a pre-trained browser model. So the app works out-of-the-box with **TensorFlow.js COCO-SSD (80 everyday classes)**, and automatically upgrades to your **custom 35-class assistive model** once trained and exported:
 
-1. Run [ml/train_kaggle_yolov8.py](ml/train_kaggle_yolov8.py) in a Kaggle Notebook (GPU T4 + Internet on) or Google Colab:
+1. Easiest: upload [ml/smartcane_yolov8_kaggle.ipynb](ml/smartcane_yolov8_kaggle.ipynb) to Kaggle (*Create → Notebook → File → Import Notebook*), turn on **GPU T4** and **Internet**, and **Run All**. It trains, exports, checks the ONNX model and gives you `smartcane_model.zip`. Or run the plain script in a Kaggle Notebook or Google Colab:
    ```bash
    pip install -q ultralytics
    python -u ml/train_kaggle_yolov8.py
