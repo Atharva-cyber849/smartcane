@@ -13,7 +13,11 @@
 
   const Core = root.SmartCaneCore;
 
-  const ORT_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js';
+  // WebGPU bundle (WebGPU + WASM fallback) for phones that expose a GPU adapter,
+  // plain WASM bundle otherwise (smaller download). The default ort.min.js bundle
+  // uses the deprecated WebGL backend, which lacks some YOLOv8 operators.
+  const ORT_WEBGPU_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.webgpu.min.js';
+  const ORT_WASM_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.wasm.min.js';
   const ORT_WASM_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
   const TFJS_CDN = 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js';
   const COCO_CDN = 'https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js';
@@ -34,6 +38,9 @@
         return;
       }
       const script = document.createElement('script');
+      // CORS mode so the service worker gets a readable (cacheable) response
+      // instead of an opaque one, which keeps detection working offline.
+      script.crossOrigin = 'anonymous';
       script.src = src;
       script.async = true;
       script.onload = () => {
@@ -43,6 +50,15 @@
       script.onerror = () => reject(new Error(`Failed to load ${src}`));
       document.head.appendChild(script);
     });
+  }
+
+  async function hasWebGpu() {
+    try {
+      if (!navigator.gpu || typeof navigator.gpu.requestAdapter !== 'function') return false;
+      return Boolean(await navigator.gpu.requestAdapter());
+    } catch (_) {
+      return false;
+    }
   }
 
   class VisionDetector {
@@ -94,17 +110,19 @@
         try {
           const onnxHead = await fetch(CUSTOM_ONNX_URL, { method: 'HEAD' });
           if (onnxHead.ok) {
-            this.onStatus('Loading ONNX Runtime & custom Kaggle YOLOv8 model...');
-            await loadScriptOnce(ORT_CDN);
+            const useWebGpu = await hasWebGpu();
+            this.onStatus(`Loading ONNX Runtime (${useWebGpu ? 'WebGPU' : 'WASM'}) & custom Kaggle YOLOv8 model...`);
+            await loadScriptOnce(useWebGpu ? ORT_WEBGPU_CDN : ORT_WASM_CDN);
             root.ort.env.wasm.wasmPaths = ORT_WASM_BASE;
             this.customLabels = customLabels;
+            // ORT tries providers in order and falls back to WASM if WebGPU fails to init.
             this.model = await root.ort.InferenceSession.create(CUSTOM_ONNX_URL, {
-              executionProviders: ['webgl', 'wasm']
+              executionProviders: useWebGpu ? ['webgpu', 'wasm'] : ['wasm']
             });
             this.modelType = 'custom-onnx';
             this.prepCanvas.width = this.yoloInputSize;
             this.prepCanvas.height = this.yoloInputSize;
-            this.onStatus(`Model ready: Custom Kaggle YOLOv8 ONNX (${this.customLabels.length} classes)`);
+            this.onStatus(`Model ready: Custom Kaggle YOLOv8 ONNX, ${useWebGpu ? 'WebGPU' : 'WASM'} (${this.customLabels.length} classes)`);
             return;
           }
         } catch (err) {
